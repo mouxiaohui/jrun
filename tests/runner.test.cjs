@@ -102,6 +102,7 @@ async function until(predicate, diagnostic, timeout = 15000) {
 test('Maven reactor, warm start, two JVMs, JDWP breakpoint, stop and quit', {timeout:160000}, async t => {
   const {cwd,cleanup} = fixture(t,false)
   const ui = spawn(process.execPath,[tty],{cwd})
+  let jdb
   let output = '', errors = ''
   ui.stdout.setEncoding('utf8').on('data', s => { output = (output+s).slice(-80000) })
   ui.stderr.setEncoding('utf8').on('data', s => { errors += s })
@@ -109,6 +110,12 @@ test('Maven reactor, warm start, two JVMs, JDWP breakpoint, stop and quit', {tim
   const frame = () => stripVTControlCharacters(output.split('\x1b[H').at(-1))
   const diagnostic = () => errors + '\n' + frame()
   t.after(async () => {
+    // Windows holds the fixture directory open until the debugger exits.
+    if (jdb && jdb.exitCode === null && jdb.signalCode === null) {
+      const closed = once(jdb,'close')
+      jdb.kill()
+      await closed
+    }
     if (ui.exitCode === null) {
       ui.stdin.write('\x03')
       await Promise.race([once(ui,'exit'),delay(3000, null, {ref:false})])
@@ -129,9 +136,8 @@ test('Maven reactor, warm start, two JVMs, JDWP breakpoint, stop and quit', {tim
   assert.doesNotMatch(frame(),/READY two/)
   const secondPid = Number(frame().match(/PID (\d+)/)[1])
   const address = frame().match(/127\.0\.0\.1:\d+/)[0]
-  const jdb = spawn(path.join(process.env.JAVA_HOME,'bin','jdb'),['-J-Duser.language=en','-connect',
+  jdb = spawn(path.join(process.env.JAVA_HOME,'bin','jdb'),['-J-Duser.language=en','-connect',
     'com.sun.jdi.SocketAttach:hostname=127.0.0.1,port=' + address.split(':')[1]],{cwd})
-  t.after(()=>{ if (jdb.exitCode === null) jdb.kill() })
   let trace = ''
   for (const pipe of [jdb.stdout,jdb.stderr]) pipe.on('data',s=>{trace+=s})
   const debugInfo = ()=> trace + diagnostic()
