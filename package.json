@@ -1,0 +1,12 @@
+{
+  "name": "jrun-local",
+  "version": "0.1.0",
+  "private": true,
+  "bin": { "jrun": "./bin.cjs" },
+  "scripts": {
+    "build": "moon build --target js --release",
+    "test": "moon test --target js && npm run build && node --test tests/*.test.cjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "saxes": "6.0.0" }
+}
